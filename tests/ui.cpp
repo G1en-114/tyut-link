@@ -4,6 +4,14 @@
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   app.setStyle("Fusion");
+  using namespace Accounts;
+  for (auto op : {Operation::Load, Operation::Save, Operation::Remove}) {
+    auto vpn = arguments(Service::Vpn, op),
+         academic = arguments(Service::Academic, op);
+    if (vpn.last() != "vpn" || academic.last() != "academic" ||
+        !vpn.contains("tyut-link") || !academic.contains("tyut-link"))
+      return 6;
+  }
   Window w;
   w.show();
   app.processEvents();

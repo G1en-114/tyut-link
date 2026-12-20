@@ -1,3 +1,4 @@
+#include "accounts.h"
 #include <QtWidgets>
 
 struct Site {
@@ -75,22 +76,61 @@ public:
     left->addWidget(detail);
     left->addStretch();
     gateway->addItems({"vpn1.tyut.edu.cn", "vpn3.tyut.edu.cn"});
-    user->setPlaceholderText("校园邮箱前缀");
-    password->setPlaceholderText("校园邮箱密码");
+    user->setPlaceholderText("VPN 账号");
+    password->setPlaceholderText("VPN 密码");
     password->setEchoMode(QLineEdit::Password);
     left->addWidget(label("接入网关", "hint"));
     left->addWidget(gateway);
-    left->addWidget(label("校园账号", "hint"));
+    left->addWidget(label("校园 VPN 账号", "hint"));
     left->addWidget(user);
     left->addWidget(password);
     left->addSpacing(6);
     action->setObjectName("primary");
     left->addWidget(action);
-    left->addWidget(label("密码仅用于本次连接，关闭应用将断开。", "hint"));
+    left->addWidget(label("关闭应用将断开 VPN。", "hint"));
+    auto fill = new QPushButton("使用已保存的 VPN 账号");
+    left->insertWidget(left->indexOf(action), fill);
+    connect(fill, &QPushButton::clicked, this, [this, fill] {
+      fill->setEnabled(false);
+      action->setEnabled(false);
+      Accounts::request(this, Accounts::Service::Vpn, Accounts::Operation::Load,
+                        [this, fill](bool ok, QString account, QString secret) {
+                          action->setEnabled(true);
+                          fill->setEnabled(true);
+                          if (!ok) {
+                            detail->setText(
+                                "请在账号管理中保存 VPN 账号或解锁密钥环。");
+                            return;
+                          }
+                          user->setText(account);
+                          password->setText(secret);
+                          detail->setText("已填入 VPN 账号，点击登录并连接。");
+                        });
+    });
+    connect(&process, &QProcess::stateChanged, this, [fill](auto value) {
+      fill->setEnabled(value == QProcess::NotRunning);
+    });
+    fill->setVisible(available().isEmpty());
     auto right = new QVBoxLayout;
     root->addLayout(right, 1);
     right->setSpacing(14);
-    right->addWidget(label("校园资源", "heading"));
+    auto header = new QHBoxLayout;
+    header->addWidget(label("校园资源", "heading"));
+    header->addStretch();
+    auto accounts = new QPushButton("账号管理");
+    auto menu = new QMenu(accounts);
+    for (auto service : {Accounts::Service::Vpn, Accounts::Service::Academic})
+      menu->addAction(Accounts::name(service), this, [this, service] {
+        Accounts::edit(this, service);
+        if (service == Accounts::Service::Vpn &&
+            process.state() == QProcess::NotRunning) {
+          user->clear();
+          password->clear();
+        }
+      });
+    accounts->setMenu(menu);
+    header->addWidget(accounts);
+    right->addLayout(header);
     right->addWidget(
         label("使用默认浏览器打开，部分服务需要单独登录。", "muted"));
     search->setPlaceholderText("搜索服务或关键词     Ctrl + K");
@@ -116,7 +156,7 @@ public:
     }
     right->addWidget(empty);
     right->addWidget(label(
-        "太理通    /    非官方客户端                                   v0.1.0",
+        "太理通    /    非官方客户端                                   v0.1.1",
         "muted"));
     connect(search, &QLineEdit::textChanged, this, &Window::filter);
     filter("");
@@ -191,7 +231,7 @@ public:
         "@tyut\\.edu\\.cn$", QRegularExpression::CaseInsensitiveOption));
     if (username.isEmpty() || username.contains('@') ||
         password->text().isEmpty()) {
-      detail->setText("请填写校园邮箱 @ 前的账号和密码。");
+      detail->setText("请填写独立的 VPN 账号和密码。");
       return;
     }
     user->setEnabled(false);
