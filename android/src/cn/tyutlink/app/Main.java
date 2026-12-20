@@ -713,16 +713,46 @@ public class Main extends Base {
         name.setError("请填写课程名称");
         return;
       }
-      storeCourse(old, new JSONArray()
-                           .put(day)
-                           .put(time.getText().toString())
-                           .put(title)
-                           .put(room.getText().toString().trim())
-                           .put(repeat.getSelectedItemPosition()));
-      if (!Term.matches(teachingWeek(LocalDate.now().plusWeeks(weekOffset)),
-                        repeat.getSelectedItemPosition()))
-        msg("已保存，当前周不排这门课");
-      dialog.dismiss();
+      int pattern = repeat.getSelectedItemPosition();
+      String clock = time.getText().toString();
+      JSONArray updated = new JSONArray()
+                              .put(day)
+                              .put(clock)
+                              .put(title)
+                              .put(room.getText().toString().trim())
+                              .put(pattern);
+      Runnable save = () -> {
+        storeCourse(old, updated);
+        if (!Term.matches(teachingWeek(LocalDate.now().plusWeeks(weekOffset)),
+                          pattern))
+          msg("已保存，当前周不排这门课");
+        dialog.dismiss();
+      };
+      for (String raw : allCourses()) {
+        if (old != null && raw.equals(old.toString()))
+          continue;
+        try {
+          JSONArray existing = new JSONArray(raw);
+          if (existing.optInt(0) == day &&
+              clock.equals(existing.optString(1)) &&
+              Term.overlaps(pattern, existing.optInt(4, 0))) {
+            if (raw.equals(updated.toString())) {
+              msg("课表中已有这门课");
+              return;
+            }
+            new AlertDialog.Builder(this)
+                .setTitle("上课时间相同")
+                .setMessage("星期" + days[day] + " " + clock + " 已有「" +
+                            existing.optString(2) + "」，仍要保存吗？")
+                .setNegativeButton("返回修改", null)
+                .setPositiveButton("仍然保存", (a, b) -> save.run())
+                .show();
+            return;
+          }
+        } catch (JSONException ignored) {
+        }
+      }
+      save.run();
     });
   }
   void storeCourse(JSONArray old, JSONArray updated) {

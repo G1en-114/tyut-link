@@ -2,6 +2,9 @@ package cn.tyutlink.app;
 import java.time.LocalDate;
 public class TermTest {
   public static void main(String[] args) {
+    if (Term.overlaps(1, 2) || Term.overlaps(2, 1) || !Term.overlaps(0, 2) ||
+        !Term.overlaps(1, 0) || !Term.overlaps(2, 2))
+      throw new AssertionError();
     LocalDate first = LocalDate.of(2026, 9, 2);
     if (Term.week(first, LocalDate.of(2026, 8, 30)) != 0 ||
         Term.week(first, LocalDate.of(2026, 9, 6)) != 1 ||
