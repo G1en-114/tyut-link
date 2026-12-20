@@ -1,27 +1,29 @@
 #include "accounts.h"
 #include "design.h"
-#include "reader.h"
 #include <QtWidgets>
 
 struct Site {
   QString title, category, url;
 };
-const QList<Site> sites = {
-    {"教学服务管理平台", "校内 · 教务登录", "http://192.168.200.100/"},
-    {"图书馆", "学术 · 文献检索", "https://lib.tyut.edu.cn/"},
-    {"本科生院", "教务通知", "https://jwc.tyut.edu.cn/"},
-    {"校园官网", "资讯 · 学校公告", "https://www.tyut.edu.cn/"},
-    {"正版软件", "工具 · WPS 365", "https://iadmin.tyut.edu.cn/fwzc/zbrj.htm"},
-    {"校外查阅文献", "学术 · CARSI 与 VPN",
-     "https://iadmin.tyut.edu.cn/fwzc/CARSI/zqsyCARSIhVPN.htm"},
-    {"信息化服务", "服务 · 账号与网络", "https://iadmin.tyut.edu.cn/"},
-    {"VPN 使用指南", "服务 · 远程接入",
-     "https://iadmin.tyut.edu.cn/info/1155/16883.htm"},
-    {"图书馆校外访问", "学术 · 数据库指南",
-     "https://lib.tyut.edu.cn/info/1274/2944.htm"}};
+QList<Site> catalog() {
+  QFile file(":/shared/services.tsv");
+  if (!file.open(QIODevice::ReadOnly))
+    qFatal("Missing service catalog");
+  QList<Site> result;
+  while (!file.atEnd()) {
+    auto fields = QString::fromUtf8(file.readLine()).trimmed().split('\t');
+    if (fields.size() == 3)
+      result.append({fields[0], fields[1], fields[2]});
+  }
+  return result;
+}
 
 class Window : public QWidget {
 public:
+  const QList<Site> sites = catalog();
+  QSettings preferences{"TYUT-Link", "desktop"};
+  QStringList favorites = preferences.value("favorites").toStringList();
+  std::function<bool(const QUrl &)> openUrl = QDesktopServices::openUrl;
   QProcess process;
   QLineEdit *user = new QLineEdit, *password = new QLineEdit,
             *search = new QLineEdit;
@@ -36,8 +38,7 @@ public:
   QTimer tick;
   QString username;
   QBoxLayout *columns;
-  QStackedWidget *stack = new QStackedWidget;
-  Reader *reader;
+
   QScrollArea *scroll = new QScrollArea;
   QFrame *panel = new QFrame;
   int count = 2;
@@ -48,14 +49,11 @@ public:
     resize(1050, 745);
     auto root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->addWidget(stack);
-    stack->addWidget(scroll);
+    root->addWidget(scroll);
     scroll->setWidgetResizable(true);
     auto canvas = new QWidget;
     canvas->setObjectName("canvas");
     scroll->setWidget(canvas);
-    reader = new Reader([this] { stack->setCurrentIndex(0); });
-    stack->addWidget(reader);
     auto label = [](QString text, QString style) {
       auto l = new QLabel(text);
       l->setObjectName(style);
@@ -162,9 +160,13 @@ public:
     auto right = new QVBoxLayout;
     right->setSpacing(14);
     columns->addLayout(right, 1);
-    right->addWidget(label("校园服务", "heading"));
+    auto serviceHeader = new QHBoxLayout;
+    serviceHeader->addWidget(label("校园服务", "heading"));
+    serviceHeader->addStretch();
+    serviceHeader->addWidget(label("默认浏览器打开  ·  右键复制链接", "muted"));
+    right->addLayout(serviceHeader);
     search->setObjectName("search");
-    search->setPlaceholderText("搜索服务、通知或指南");
+    search->setPlaceholderText("搜索服务或网址    Ctrl + K");
     search->addAction(glyph(11, "#7383a4"), QLineEdit::LeadingPosition);
     search->setClearButtonEnabled(true);
     right->addWidget(search);
@@ -172,10 +174,8 @@ public:
     grid->setSpacing(12);
     auto shortcut = new QShortcut(QKeySequence("Ctrl+K"), this);
     connect(shortcut, &QShortcut::activated, this, [this] {
-      if (stack->currentIndex() == 0) {
-        search->setFocus();
-        search->selectAll();
-      }
+      search->setFocus();
+      search->selectAll();
     });
     QStringList colors = {"#3455d9", "#0c907f", "#bd6315", "#8041b6", "#2976c8",
                           "#b84772", "#167a8a", "#515cca", "#9a6316"};
@@ -191,9 +191,10 @@ public:
       line->setSpacing(12);
       auto icon = new QLabel;
       icon->setFixedSize(46, 46);
-      icon->setPixmap(glyph(i, colors[i]).pixmap(24, 24));
+      icon->setPixmap(
+          glyph(i % colors.size(), colors[i % colors.size()]).pixmap(24, 24));
       icon->setStyleSheet("border-radius:13px;padding:11px;background:#17" +
-                          colors[i].mid(1) + ";");
+                          colors[i % colors.size()].mid(1) + ";");
       line->addWidget(icon);
       auto names = new QVBoxLayout;
       names->setSpacing(4);
@@ -203,7 +204,36 @@ public:
       names->addWidget(main);
       names->addWidget(label(site.category, "muted"));
       line->addLayout(names, 1);
-      line->addWidget(label("›", "muted"));
+      auto star = new QToolButton;
+      star->setObjectName("star");
+      star->setCursor(Qt::PointingHandCursor);
+      auto updateStar = [this, site, star] {
+        bool saved = favorites.contains(site.url);
+        star->setText(saved ? "★" : "☆");
+        star->setStyleSheet(saved ? "background:transparent;border:none;color:#"
+                                    "df8709;font-size:22px;"
+                                  : "background:transparent;border:none;color:#"
+                                    "7586ad;font-size:22px;");
+        star->setToolTip(saved ? "取消置顶" : "收藏并置顶");
+        star->setAccessibleName(star->toolTip() + site.title);
+      };
+      updateStar();
+      line->addWidget(star);
+      connect(star, &QToolButton::clicked, this, [this, site, updateStar] {
+        if (!favorites.removeAll(site.url))
+          favorites.append(site.url);
+        preferences.setValue("favorites", favorites);
+        updateStar();
+        filter(search->text());
+      });
+      b->setContextMenuPolicy(Qt::CustomContextMenu);
+      connect(b, &QWidget::customContextMenuRequested, this,
+              [this, b, site](QPoint point) {
+                QMenu menu(this);
+                auto copy = menu.addAction("复制链接");
+                if (menu.exec(b->mapToGlobal(point)) == copy)
+                  QApplication::clipboard()->setText(site.url);
+              });
       for (auto child : b->findChildren<QLabel *>())
         child->setAttribute(Qt::WA_TransparentForMouseEvents);
       b->setToolTip(site.url);
@@ -217,8 +247,11 @@ public:
                 QMessageBox::Yes | QMessageBox::No,
                 QMessageBox::No) != QMessageBox::Yes)
           return;
-        stack->setCurrentWidget(reader);
-        reader->open({site.title, QUrl(site.url)});
+        if (!openUrl(QUrl(site.url))) {
+          QApplication::clipboard()->setText(site.url);
+          QMessageBox::information(this, "无法打开默认浏览器",
+                                   "已复制链接，可粘贴到浏览器打开。");
+        }
       });
     }
     right->addWidget(empty);
@@ -260,26 +293,32 @@ public:
     filter(search->text());
   }
   QString available() {
-    if (!QFileInfo("/usr/bin/openconnect").isExecutable() ||
-        !QFileInfo(BRIDGE).isExecutable() ||
-        !QFileInfo("/usr/bin/pkexec").isExecutable())
-      return "连接需要 OpenConnect、Polkit "
-             "和连接组件。校内可直接使用校园服务。";
+    if (!QFileInfo("/usr/bin/openconnect").isExecutable())
+      return "缺少 OpenConnect，校园服务仍可使用。";
+    if (!QFileInfo("/usr/bin/pkexec").isExecutable())
+      return "缺少 Polkit 授权组件。";
+    if (!QFileInfo(BRIDGE).isExecutable())
+      return "请安装 TYUT Link 软件包以启用 VPN。";
     return {};
   }
   void filter(QString term) {
     int n = 0;
-    for (int i = 0; i < cards.size(); i++) {
-      auto b = cards[i];
-      grid->removeWidget(b);
-      bool match = (sites[i].title + sites[i].category + sites[i].url)
-                       .contains(term.trimmed(), Qt::CaseInsensitive);
-      b->setVisible(match);
-      if (match) {
-        grid->addWidget(b, n / count, n % count);
-        n++;
+    for (auto card : cards)
+      grid->removeWidget(card);
+    for (bool pinned : {true, false})
+      for (int i = 0; i < cards.size(); i++) {
+        if (favorites.contains(sites[i].url) != pinned)
+          continue;
+        auto b = cards[i];
+
+        bool match = (sites[i].title + sites[i].category + sites[i].url)
+                         .contains(term.trimmed(), Qt::CaseInsensitive);
+        b->setVisible(match);
+        if (match) {
+          grid->addWidget(b, n / count, n % count);
+          n++;
+        }
       }
-    }
     empty->setVisible(!n);
   }
   void toggle() {

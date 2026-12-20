@@ -13,7 +13,11 @@ int main(int argc, char **argv) {
         !vpn.contains("tyut-link") || !academic.contains("tyut-link"))
       return 6;
   }
+  QTemporaryDir temp;
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope,
+                     temp.path());
   Window w;
+  const auto &sites = w.sites;
   w.show();
   app.processEvents();
   w.grab().save("preview.png");
@@ -30,18 +34,6 @@ int main(int argc, char **argv) {
   w.password->clear();
   w.resize(1050, 745);
   app.processEvents();
-  auto fixture = Content::parse(
-      "<a href=\"info/1/2.htm\">Test article</a><a "
-      "href=\"https://other.example/info/1/2.htm\">Other site</a>",
-      QUrl(sites[2].url));
-  if (fixture.links.size() != 1 ||
-      fixture.links.first().url.host() != "jwc.tyut.edu.cn")
-    return 9;
-  auto story =
-      Content::parse("<div class=\"v_news_content\"><p>Article body</p></div>",
-                     QUrl(sites[2].url));
-  if (story.body.trimmed() != "Article body")
-    return 10;
   if (w.grid->count() != 9 || w.password->echoMode() != QLineEdit::Password)
     return 1;
   w.search->setText("carsi");
@@ -59,34 +51,19 @@ int main(int argc, char **argv) {
     else if (!QUrl(site.url).host().endsWith(".tyut.edu.cn") ||
              QUrl(site.url).scheme() != "https")
       return 5;
-  if (qEnvironmentVariableIsSet("TYUT_LIVE_TEST")) {
-    auto list = w.reader->findChild<QListWidget *>();
-    w.cards[2]->click();
-    if (!QTest::qWaitFor([&] { return list->isVisible() && list->count() > 0; },
-                         15000))
-      return 11;
-    w.grab().save("notices.png");
-    qInfo() << "notices" << list->count();
-    list->itemActivated(list->item(0));
-    auto article = w.reader->findChild<QTextEdit *>();
-    if (!QTest::qWaitFor(
-            [&] {
-              return article->isVisible() && article->toPlainText().size() > 50;
-            },
-            15000))
-      return 12;
-    qInfo() << "article length" << article->toPlainText().size();
-    w.reader->showWeb();
-    auto web = w.reader->findChild<QWebEngineView *>();
-    if (!web || !QTest::qWaitFor(
-                    [&] {
-                      return web->url().host() == "jwc.tyut.edu.cn" &&
-                             !web->title().isEmpty();
-                    },
-                    15000))
-      return 13;
-    w.reader->leave();
-    if (w.stack->currentIndex() != 0)
-      return 14;
-  }
+  QUrl opened;
+  w.openUrl = [&](const QUrl &url) {
+    opened = url;
+    return true;
+  };
+  w.cards[2]->click();
+  if (opened != QUrl(sites[2].url))
+    return 11;
+  auto star = w.cards[2]->findChild<QToolButton *>("star");
+  star->click();
+  if (w.grid->itemAtPosition(0, 0)->widget() != w.cards[2])
+    return 12;
+  star->click();
+  if (w.grid->itemAtPosition(0, 0)->widget() != w.cards[0])
+    return 13;
 }

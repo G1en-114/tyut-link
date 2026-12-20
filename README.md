@@ -1,34 +1,62 @@
 # TYUT Link · 太理通
 
-面向太原理工大学师生的非官方 Linux 桌面客户端。v0.2.0 是本地预览版，尚未完成真实校园网验证。
+面向太原理工大学师生的非官方校园工具，当前预览版为 0.3.0。两个客户端共用 [校园服务目录](shared/services.tsv)，收藏、账号和课表留在各自设备。
 
-## 应用内访问
+| 功能 | Linux | Android 8.0 及以上 |
+| --- | --- | --- |
+| 校园网站 | 系统默认浏览器，沿用浏览器会话 | 应用内 WebView |
+| 服务目录 | 搜索、星标置顶、右键复制链接 | 搜索、星标置顶、只看收藏 |
+| 公开通知 | 前往站点查看 | 本科生院、图书馆、校园官网的原生列表和正文 |
+| 课表 | 访问教务平台 | 手动排课、教学周与单双周，首页显示下一门课 |
+| 校外接入 | 上游 VPNManager 和 OpenConnect | 依赖手机已有的校园 VPN 或校内网络 |
 
-- 本科生院、图书馆等公开站点的可识别通知和正文由 Qt 原生控件显示。支持按标题筛选，图片、附件及复杂排版请查看「站点原页」。站点结构变化可能影响提取。
-- 「教学服务管理平台」使用内网地址 `http://192.168.200.100/`。请确认处于可信校园网或校园 VPN 并核对登录页。HTTP 本身未加密，不会自动提交密钥环中的凭据。
-- 交互站点、无法提取的页面及「站点原页」使用应用内 Qt WebEngine。当前没有原生课表、成绩接口或 Android 安装包。
-- 窄窗口可滚动浏览单栏布局。即使没有安装 VPN 组件也能输入密码、管理账号和阅读公开内容。
+教学服务管理平台使用内网地址 `http://192.168.200.100/`。请确认接入可信的校园网或校园 VPN 并核对登录页面。其他网络可能使用相同的地址，HTTP 未加密。客户端不会自动提交教务密码。
 
-## 使用
+## Android
+
+进入「通知」选择来源。应用提取公开主页的文章链接并缓存最近一次成功读取的列表。打开过的正文会保存在系统可回收缓存中，图片、附件和交互内容可点「查看原页」。网站结构变化会影响提取结果。
+
+「课表」按星期管理本地课程。点「设置开学周」并选择第一教学周内任一天，客户端按周一计算教学周。添加课程时可选择每周、单周或双周。选择星期后点「添加」，已有课程点开即可编辑或删除。课表不会自动导入教务系统，卸载应用会移除本机数据。应用不向自建服务器上传数据。站点可在应用内 WebView 保留登录会话。
+
+「网络设置」进入手机的 VPN 设置。系统显示 VPN 连接仅说明设备启用了 VPN，无法据此判定校内服务可用。移动端没有内置 OpenConnect。
+
+### 构建 Android 预览包
+
+需要 JDK 17 或以上、curl、sha256sum、Android SDK Platform 35 和 Build Tools 35.0.1。将 ANDROID_HOME 设为 SDK 目录后在仓库根目录运行以下命令。
+
+```sh
+./android/build.sh
+```
+
+构建脚本会下载并校验 jsoup 1.18.3，在 build/android 生成本地预览签名密钥、APK 和签名验证结果。保留密钥以便覆盖安装。预览密钥使用开发密码，请勿作为正式发布密钥或提交到仓库。APK 内 assets/jsoup-LICENSE 包含第三方许可。
+
+独立运行通知提取测试可使用下列命令。
+
+```sh
+javac -cp build/android/jsoup.jar -d build/parser android/src/cn/tyutlink/app/Notices.java android/tests/NoticesTest.java
+java -cp build/parser:build/android/jsoup.jar cn.tyutlink.app.NoticesTest
+```
+
+## Linux
 
 右上角「账号管理」分为校园 VPN 与教务平台。每项独立读取、修改和删除，账号与密码一起存放在桌面系统密钥环。教务账号仅供管理，不会发送给 VPN 或自动填写到浏览器。密钥环不可用时仍可手动输入 VPN 凭据。
 
-在应用菜单打开 TYUT Link。右侧支持 Ctrl+K 搜索学校公开入口，点击后在应用内访问。左侧选择 VPN1 或 VPN3，手动填写 VPN 账号密码或点击「填入已存账号」，点击登录并连接。系统弹出的 Polkit 授权框用于本机管理员授权，请区分两种密码。断开或正常关闭窗口会结束本次连接。请勿同时运行多个实例或其他使用 tyutvpn 的服务。
+在应用菜单打开 TYUT Link。右侧支持 Ctrl+K 搜索学校公开入口，点击后使用默认浏览器打开。左侧选择 VPN1 或 VPN3，手动填写 VPN 账号密码或点击「填入已存账号」，点击登录并连接。系统弹出的 Polkit 授权框用于本机管理员授权，请区分两种密码。断开或正常关闭窗口会结束本次连接。请勿同时运行多个实例或其他使用 tyutvpn 的服务。
 
 - [学校 VPN 说明](https://iadmin.tyut.edu.cn/info/1155/16883.htm)。上游默认认证方法为 ldap_teacher，学生账号兼容性仍需验证。已连接表示进程存活且系统出现 tyutvpn 接口，不保证每个站点可达。
 - [学校 CARSI 说明](https://iadmin.tyut.edu.cn/fwzc/CARSI/zqsyCARSIhVPN.htm)。使用 CARSI 前请先断开 VPN。业务系统仍可要求独立登录。
 - 本版没有自动分流。VPN 可能改变默认路由和 DNS。首次测试请检查连接前后的普通上网、校内资源访问和断开后的网络恢复。
 
-## 构建与安装
+### 构建与安装
 
-Arch Linux x86_64 需要 Qt 6（含 SVG、WebEngine）、libxml2、libsecret（secret-tool）、Secret Service 密钥环、支持 Array 的 OpenConnect、vpnc、Python 3、Polkit 和桌面授权代理。构建还需 base-devel、CMake 和 Ninja。在项目根目录执行以下命令生成本地包。
+Arch Linux x86_64 需要 Qt 6（含 SVG）、libsecret（secret-tool）、Secret Service 密钥环、支持 Array 的 OpenConnect、vpnc、Python 3、Polkit 和桌面授权代理。构建还需 base-devel、CMake 和 Ninja。在项目根目录执行以下命令生成本地包。
 
 ```sh
 cd packaging
 makepkg -s
 ```
 
-用系统软件包管理器安装生成的 tyut-connect-0.2.0-1-x86_64.pkg.tar.zst，卸载同名软件包即可移除本项目。未安装时可在项目根目录构建并预览界面。
+用系统软件包管理器安装生成的 tyut-connect-0.3.0-1-x86_64.pkg.tar.zst，卸载同名软件包即可移除本项目。未安装时可在项目根目录构建并预览界面。
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

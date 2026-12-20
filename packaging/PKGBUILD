@@ -1,9 +1,9 @@
 pkgname=tyut-connect
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Unofficial TYUT campus launcher and VPN desktop client"
 arch=(x86_64)
-depends=(qt6-base qt6-svg qt6-webengine libxml2 libsecret python polkit openconnect vpnc)
+depends=(qt6-base qt6-svg libsecret python polkit openconnect vpnc)
 makedepends=(cmake ninja)
 options=(!debug)
 # Local build from the checked-out project. CMake verifies the upstream files.
