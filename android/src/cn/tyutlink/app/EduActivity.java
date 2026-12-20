@@ -75,10 +75,14 @@ public class EduActivity extends Base {
     scroll.addView(content);
     grow(root, scroll);
 
+    boolean autoRefresh = getIntent() != null && getIntent().getBooleanExtra("auto_refresh", false);
     boolean hasCache = !eduPrefs.getString("grades", "").isEmpty() ||
         !eduPrefs.getString("exams", "").isEmpty() ||
         !eduPrefs.getString("schedule", "").isEmpty();
-    if (EduClient.isLoggedIn() || hasCache) {
+    if (autoRefresh) {
+      if (EduClient.isLoggedIn()) syncAll();
+      else renderLogin();
+    } else if (EduClient.isLoggedIn() || hasCache) {
       renderData(tab);
     } else {
       renderLogin();
@@ -251,7 +255,11 @@ public class EduActivity extends Base {
   }
 
   void loadCaptcha() {
-    if (captchaStatus != null) captchaStatus.setText("正在加载验证码…");
+    if (captchaStatus != null) {
+      captchaStatus.setText(CampusVpnService.isConnected()
+          ? "正在加载验证码…"
+          : "提示：当前未连接内置校园 VPN，如加载失败请先连接 VPN");
+    }
     String id = String.valueOf(Math.random());
     captchaId = id;
     worker.execute(() -> {
@@ -305,6 +313,11 @@ public class EduActivity extends Base {
       try {
         JSONArray sch = EduClient.fetchSchedule();
         eduPrefs.edit().putString("schedule", sch.toString()).apply();
+        int wk = EduClient.fetchCurrentWeek();
+        if (wk >= 1) {
+          java.time.LocalDate termMonday = Term.monday(java.time.LocalDate.now()).minusWeeks(wk - 1);
+          localPrefs.edit().putString("term", termMonday.toString()).apply();
+        }
       } catch (Exception e) {
         note.append("课表 ");
       }

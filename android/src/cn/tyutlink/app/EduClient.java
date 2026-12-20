@@ -125,6 +125,32 @@ public final class EduClient {
     return new LoginResult(loggedIn, type, msg);
   }
 
+  public static int fetchCurrentWeek() {
+    try {
+      HttpURLConnection conn = open(BASE + "/Tresources/A1Xskb/XsKbIndex", "GET", 10000);
+      conn.setRequestProperty("Referer", BASE + "/Home/Default");
+      int code = conn.getResponseCode();
+      if (code < 200 || code >= 300) {
+        conn.disconnect();
+        return 0;
+      }
+      String html;
+      try (InputStream in = conn.getInputStream()) {
+        html = new String(readAll(in), StandardCharsets.UTF_8);
+      } finally {
+        conn.disconnect();
+      }
+      java.util.regex.Matcher m =
+          java.util.regex.Pattern.compile("var\\s+currentZc\\s*=\\s*[\"']?(\\d+)[\"']?").matcher(html);
+      if (m.find()) {
+        int wk = Integer.parseInt(m.group(1));
+        if (wk >= 1 && wk <= 30) return wk;
+      }
+    } catch (Exception ignored) {
+    }
+    return 0;
+  }
+
   public static JSONArray fetchSchedule() throws Exception {
     String cond = "{\"zxjxjhh\":\"\",\"isshowllkb\":\"1\",\"isshowsykb\":\"1\"}";
     String form = "pagination%5Brows%5D=200" +
@@ -156,6 +182,29 @@ public final class EduClient {
     String html = postForm(BASE + "/Tschedule/C6Cjgl/GetKccjResult",
                            "order=" + enc("zxjxjhh desc,kch"));
     return parseGrades(html);
+  }
+
+  public static JSONArray fetchBuildings(String xqh) throws Exception {
+    String form = "queryJson=" + enc("{\"xqh\":\"" + (xqh == null ? "" : xqh) + "\"}");
+    String body = postForm(BASE + "/Tschedule/Zhcx/GetJxlhByXqh", form);
+    return new JSONArray(body);
+  }
+
+  public static JSONArray fetchFreeRooms(int zc, int xq, int ksjc, int jsjc,
+                                         String xqh, String jxlh) throws Exception {
+    JSONObject cond = new JSONObject();
+    cond.put("zc", String.valueOf(zc));
+    cond.put("xq", String.valueOf(xq));
+    cond.put("ksjc", String.valueOf(ksjc));
+    cond.put("jsjc", String.valueOf(jsjc));
+    cond.put("xqh", xqh == null ? "" : xqh);
+    cond.put("jxlh", jxlh == null ? "" : jxlh);
+    String form = "limit=200&offset=0&sort=&order=asc&conditionJson=" + enc(cond.toString());
+    String body = postForm(BASE + "/Tschedule/Zhcx/GetPageListJson", form);
+    JSONObject json = new JSONObject(body);
+    JSONArray rows = json.optJSONArray("rows");
+    if (rows != null) return rows;
+    return new JSONArray();
   }
 
   public static JSONArray fetchPlan() throws Exception {

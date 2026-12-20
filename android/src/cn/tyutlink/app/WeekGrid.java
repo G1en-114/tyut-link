@@ -213,7 +213,8 @@ final class WeekGrid {
       card.setEllipsize(TextUtils.TruncateAt.END);
       card.setBackground(pill(ctx, bg, 6));
       card.setPadding(dp(ctx, 3.5f), dp(ctx, 4), dp(ctx, 3.5f), dp(ctx, 4));
-      card.setOnClickListener(v -> showDetail(ctx, group));
+      final int cardColor = primary.active ? bg : 0xff64748b;
+      card.setOnClickListener(v -> showDetail(ctx, group, cardColor));
 
       FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
           dayW - gap * 2, primary.span * rowH - gap * 2);
@@ -226,23 +227,127 @@ final class WeekGrid {
     return root;
   }
 
-  private static void showDetail(Context ctx, List<Slot> group) {
-    StringBuilder sb = new StringBuilder();
+  private static void showDetail(Context ctx, List<Slot> group, int accentColor) {
+    android.app.Dialog dialog = new android.app.Dialog(ctx);
+    dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+    LinearLayout sheet = new LinearLayout(ctx);
+    sheet.setOrientation(LinearLayout.VERTICAL);
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(Color.WHITE);
+    float r = dp(ctx, 22);
+    bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+    sheet.setBackground(bg);
+    sheet.setPadding(dp(ctx, 20), dp(ctx, 12), dp(ctx, 20), dp(ctx, 24));
+
+    // Handle bar
+    View handle = new View(ctx);
+    handle.setBackground(pill(ctx, 0xffdde3ee, 3));
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 4));
+    hlp.gravity = Gravity.CENTER_HORIZONTAL;
+    hlp.bottomMargin = dp(ctx, 16);
+    sheet.addView(handle, hlp);
+
     for (int i = 0; i < group.size(); i++) {
       Slot s = group.get(i);
-      if (i > 0) sb.append("\n\n────────\n\n");
-      sb.append(s.name);
-      if (!s.active) sb.append("（非本周）");
-      sb.append("\n节次：第 ").append(s.startPeriod).append("-")
-        .append(s.startPeriod + s.span - 1).append(" 节");
-      if (!s.room.isEmpty()) sb.append("\n地点：").append(s.room);
-      if (!s.teacher.isEmpty()) sb.append("\n教师：").append(s.teacher);
-      if (!s.weeksLabel.isEmpty()) sb.append("\n周次：").append(s.weeksLabel);
+      if (i > 0) {
+        View div = new View(ctx);
+        div.setBackgroundColor(0xffeeeff4);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 1));
+        dlp.topMargin = dp(ctx, 14);
+        dlp.bottomMargin = dp(ctx, 14);
+        sheet.addView(div, dlp);
+      }
+
+      // Colored accent bar + course title
+      LinearLayout titleRow = new LinearLayout(ctx);
+      titleRow.setOrientation(LinearLayout.HORIZONTAL);
+      titleRow.setGravity(Gravity.CENTER_VERTICAL);
+      View dot = new View(ctx);
+      int dotColor = s.active ? accentColor : 0xff94a3b8;
+      dot.setBackground(pill(ctx, dotColor, 4));
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(ctx, 5), dp(ctx, 22));
+      dlp.rightMargin = dp(ctx, 10);
+      titleRow.addView(dot, dlp);
+
+      TextView title = new TextView(ctx);
+      title.setText(s.name);
+      title.setTextSize(18);
+      title.setTypeface(Typeface.DEFAULT_BOLD);
+      title.setTextColor(0xff152448);
+      titleRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+      sheet.addView(titleRow);
+
+      // Pill badges row
+      LinearLayout pills = new LinearLayout(ctx);
+      pills.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      plp.topMargin = dp(ctx, 10);
+      plp.bottomMargin = dp(ctx, 12);
+      pills.addView(badge(ctx, s.active ? "本周上课" : "非本周",
+          s.active ? (accentColor & 0xffffff) | 0x22000000 : 0xfff1f5f9,
+          s.active ? accentColor : 0xff64748b));
+      View sp = new View(ctx);
+      pills.addView(sp, new LinearLayout.LayoutParams(dp(ctx, 8), 1));
+      pills.addView(badge(ctx,
+          "第 " + s.startPeriod + "-" + (s.startPeriod + s.span - 1) + " 节",
+          0xffeaf0ff, 0xff3156d6));
+      sheet.addView(pills, plp);
+
+      if (!s.room.isEmpty()) sheet.addView(detailRow(ctx, "上课地点", s.room));
+      if (!s.teacher.isEmpty()) sheet.addView(detailRow(ctx, "任课教师", s.teacher));
+      if (!s.weeksLabel.isEmpty()) sheet.addView(detailRow(ctx, "教学周次", s.weeksLabel));
     }
-    new AlertDialog.Builder(ctx)
-        .setTitle(group.size() > 1 ? "该时段课程（" + group.size() + " 门）" : "课程详情")
-        .setMessage(sb.toString())
-        .setPositiveButton("知道了", null)
-        .show();
+
+    TextView close = new TextView(ctx);
+    close.setText("关闭");
+    close.setTextSize(15);
+    close.setTypeface(Typeface.DEFAULT_BOLD);
+    close.setTextColor(0xff3156d6);
+    close.setGravity(Gravity.CENTER);
+    close.setBackground(pill(ctx, 0xffeef2ff, 12));
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 44));
+    clp.topMargin = dp(ctx, 18);
+    close.setOnClickListener(v -> dialog.dismiss());
+    sheet.addView(close, clp);
+
+    dialog.setContentView(sheet);
+    if (dialog.getWindow() != null) {
+      dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+      dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      dialog.getWindow().setGravity(Gravity.BOTTOM);
+    }
+    dialog.show();
+  }
+
+  private static TextView badge(Context ctx, String text, int bgColor, int fgColor) {
+    TextView v = new TextView(ctx);
+    v.setText(text);
+    v.setTextSize(11);
+    v.setTypeface(Typeface.DEFAULT_BOLD);
+    v.setTextColor(fgColor);
+    v.setBackground(pill(ctx, bgColor, 10));
+    v.setPadding(dp(ctx, 9), dp(ctx, 4), dp(ctx, 9), dp(ctx, 4));
+    return v;
+  }
+
+  private static LinearLayout detailRow(Context ctx, String label, String value) {
+    LinearLayout row = new LinearLayout(ctx);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(ctx, 5), 0, dp(ctx, 5));
+    TextView l = new TextView(ctx);
+    l.setText(label);
+    l.setTextSize(13);
+    l.setTextColor(0xff64748b);
+    row.addView(l, new LinearLayout.LayoutParams(dp(ctx, 72), ViewGroup.LayoutParams.WRAP_CONTENT));
+    TextView v = new TextView(ctx);
+    v.setText(value);
+    v.setTextSize(14);
+    v.setTextColor(0xff152448);
+    row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    return row;
   }
 }

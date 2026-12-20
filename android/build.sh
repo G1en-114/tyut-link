@@ -53,7 +53,7 @@ key="$out/preview.p12"
 if [[ ! -f $key ]]; then
   (umask 077; keytool -genkeypair -keystore "$key" -alias preview -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=TYUT Link Preview' -storepass android)
 fi
-apk="$out/TYUT-Link-0.9.0.apk"
+apk="$out/TYUT-Link-0.9.8.apk"
 "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --out "$apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose "$apk"
 echo "$apk"

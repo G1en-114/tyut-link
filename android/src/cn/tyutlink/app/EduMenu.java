@@ -34,7 +34,7 @@ final class EduMenu {
           new Item("曾不及格课程", "历史记录 · 离线缓存", "/Jxgl/Xyyj/CbjgkcxxIndex", 5),
       }),
       new Group("综合查询 · 教室与课表", new Item[] {
-          new Item("空闲教室查询", "自习空教室", "/Tschedule/Zhcx/KxJasIndex", -1),
+          new Item("空闲教室查询", "自习空教室 · 原生", "/Tschedule/Zhcx/KxJasIndex", -3),
           new Item("历年课表", "历史学期课表", "/Tresources/A1Xskb/LnXsKbIndex", -1),
           new Item("教室课表", "按教室查看", "/Tschedule/Zhcx/JasKbAction", -1),
           new Item("实验室课表", "实验排课", "/Tschedule/Zhcx/SysKbAction", -1),

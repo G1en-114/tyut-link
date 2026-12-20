@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.tyutlink.app" android:versionCode="17" android:versionName="0.9.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.tyutlink.app" android:versionCode="21" android:versionName="0.9.8">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -16,6 +16,7 @@
         </activity>
         <activity android:name=".Portal" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".EduActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".RoomActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <service android:name=".CampusVpnService" android:permission="android.permission.BIND_VPN_SERVICE"
             android:exported="false" android:foregroundServiceType="specialUse">
             <intent-filter>

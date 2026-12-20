@@ -82,6 +82,7 @@ public class Main extends Base {
   int tab = 0, channel = 2, day = LocalDate.now().getDayOfWeek().getValue() - 1;
   boolean weekGridMode = true;
   boolean discoverNotices = false;
+  final Set<Integer> expandedEduGroups = new HashSet<>(Arrays.asList(1, 2));
   volatile int serial;
   int weekOffset;
   final String[] repeats = {"每周", "单周", "双周"};
@@ -225,81 +226,203 @@ public class Main extends Base {
     else
       home();
   }
+  void refreshEduCache() {
+    Runnable open = () -> {
+      Intent it = new Intent(this, EduActivity.class).putExtra("auto_refresh", true);
+      startActivity(it);
+      overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    };
+    if (!CampusVpnService.isConnected()) {
+      showVpnSheet(open);
+    } else {
+      open.run();
+    }
+  }
+  int cachedCount(SharedPreferences p, String key) {
+    String raw = p.getString(key, "");
+    if (raw.isEmpty()) return 0;
+    try { return new JSONArray(raw).length(); } catch (Exception e) { return 0; }
+  }
   void eduHub() {
-    title("教务系统", "网页版", () -> {
+    title("教务", "网页版", () -> {
       Runnable go = () -> EduActivity.openPortalPath(this, "/Home/Default");
       if (!CampusVpnService.isConnected()) showVpnSheet(go);
       else go.run();
     });
     SharedPreferences eduCache = getSharedPreferences("edu_cache", MODE_PRIVATE);
     String stamp = eduCache.getString("sync_time", "");
-    LinearLayout banner = box(true);
-    banner.setBackground(round(blue, 18));
-    pad(banner, 18, 16);
+    int schCount = cachedCount(eduCache, "schedule");
+    int grCount = cachedCount(eduCache, "grades");
+    int exCount = cachedCount(eduCache, "exams");
+
+    // Hero status card with gradient + live stats + one-tap refresh
+    LinearLayout banner = box(false);
+    GradientDrawable grad = new GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, new int[] {0xff213ba0, 0xff4374e6});
+    grad.setCornerRadius(dp(20));
+    banner.setBackground(grad);
+    pad(banner, 18, 18);
+
+    LinearLayout topRow = box(true);
     LinearLayout bText = box(false);
-    bText.addView(text(stamp.isEmpty() ? "尚未缓存教务数据" : "已离线缓存 · " + stamp,
-                       16, white, true));
+    bText.addView(text(stamp.isEmpty() ? "连接 VPN 提取教务数据" : "离线缓存已就绪",
+                       17, white, true));
     gap(bText, 4);
-    bText.addView(text("VPN 不稳定时可直接看本地缓存", 12, 0xffd8e6ff, false));
-    grow(banner, bText);
-    TextView syncBtn = button("一键刷新", () -> {
-      startActivity(new Intent(this, EduActivity.class));
-      overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-    });
+    bText.addView(text(stamp.isEmpty() ? "提取后断网也能看课表/成绩/考试" : "上次同步：" + stamp,
+                       12, 0xffdce8ff, false));
+    grow(topRow, bText);
+    TextView syncBtn = button("刷新缓存", this::refreshEduCache);
     syncBtn.setBackground(round(white, 12));
     syncBtn.setTextColor(blue);
     syncBtn.setTextSize(13);
-    pad(syncBtn, 12, 8);
+    pad(syncBtn, 12, 7);
     syncBtn.setMinHeight(dp(36));
-    banner.addView(syncBtn);
-    page.addView(banner);
-    gap(page, 16);
+    topRow.addView(syncBtn);
+    banner.addView(topRow);
 
-    for (EduMenu.Group group : EduMenu.GROUPS) {
-      page.addView(text(group.title, 14, muted, true));
-      gap(page, 8);
-      for (int i = 0; i < group.items.length; i += 2) {
-        LinearLayout row = box(true);
-        row.addView(eduCard(group.items[i]), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(new Space(this), dp(9), 1);
-        if (i + 1 < group.items.length) {
-          row.addView(eduCard(group.items[i + 1]), new LinearLayout.LayoutParams(0, -2, 1));
-        } else {
-          row.addView(new Space(this), new LinearLayout.LayoutParams(0, 1, 1));
-        }
-        page.addView(row);
-        gap(page, 9);
+    gap(banner, 16);
+    LinearLayout stats = box(true);
+    stats.addView(heroStat(schCount + "", "本学期课"), new LinearLayout.LayoutParams(0, -2, 1));
+    stats.addView(heroStat(grCount + "", "已出成绩"), new LinearLayout.LayoutParams(0, -2, 1));
+    stats.addView(heroStat(exCount + "", "考试安排"), new LinearLayout.LayoutParams(0, -2, 1));
+    banner.addView(stats);
+    page.addView(banner);
+    gap(page, 18);
+
+    // Featured native offline 2x3 grid
+    EduMenu.Group primary = EduMenu.GROUPS[0];
+    int[] tileColors = {0xff3156d6, 0xff0d8a59, 0xffc66914, 0xff7c3aed, 0xffc63d28, 0xff526584};
+    int[] tileIcons = {R.drawable.icon14, icons[1], icons[2], icons[4], icons[5], icons[3]};
+    String[] tileSub = {
+        schCount > 0 ? schCount + " 条课程" : "周课表",
+        grCount > 0 ? grCount + " 门成绩" : "离线查看",
+        exCount > 0 ? exCount + " 场考试" : "时间地点",
+        "培养进度",
+        "当前待补",
+        "历史记录"
+    };
+    for (int i = 0; i < primary.items.length; i += 2) {
+      LinearLayout row = box(true);
+      row.addView(featuredEduCard(primary.items[i], tileColors[i], tileIcons[i], tileSub[i]),
+          new LinearLayout.LayoutParams(0, -2, 1));
+      row.addView(new Space(this), dp(10), 1);
+      if (i + 1 < primary.items.length) {
+        row.addView(featuredEduCard(primary.items[i + 1], tileColors[i + 1], tileIcons[i + 1], tileSub[i + 1]),
+            new LinearLayout.LayoutParams(0, -2, 1));
+      } else {
+        row.addView(new Space(this), new LinearLayout.LayoutParams(0, 1, 1));
       }
+      page.addView(row);
       gap(page, 10);
     }
-  }
-  View eduCard(EduMenu.Item item) {
-    LinearLayout card = box(false);
-    card.setBackground(round(white, 14));
-    pad(card, 13, 12);
-    TextView t = text(item.title, 14, ink, true);
-    t.setSingleLine(true);
-    t.setEllipsize(TextUtils.TruncateAt.END);
-    card.addView(t);
-    gap(card, 4);
-    TextView d = text(item.desc, 11, muted, false);
-    d.setSingleLine(true);
-    d.setEllipsize(TextUtils.TruncateAt.END);
-    card.addView(d);
-    tap(card, () -> {
-      if (item.nativeTab == -2) {
-        render(0);
-      } else if (item.nativeTab >= 0) {
-        Intent it = new Intent(this, EduActivity.class).putExtra("tab", item.nativeTab);
-        startActivity(it);
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-      } else {
-        Runnable go = () -> EduActivity.openPortalPath(this, item.path);
-        if (!CampusVpnService.isConnected()) showVpnSheet(go);
-        else go.run();
+    gap(page, 8);
+
+    // Remaining groups as clean collapsible inset-grouped cards
+    int[] gColors = {0, 0xff2563eb, 0xff0f766e, 0xff64748b};
+    for (int g = 1; g < EduMenu.GROUPS.length; g++) {
+      final int idx = g;
+      EduMenu.Group group = EduMenu.GROUPS[g];
+      boolean expanded = expandedEduGroups.contains(idx);
+
+      LinearLayout card = box(false);
+      card.setBackground(round(white, 16));
+      LinearLayout gh = box(true);
+      pad(gh, 16, 13);
+      grow(gh, text(group.title, 15, ink, true));
+      TextView count = text(group.items.length + " 项  " + (expanded ? "▴" : "▾"),
+                            12, muted, false);
+      gh.addView(count);
+      tap(gh, () -> {
+        if (expandedEduGroups.contains(idx)) expandedEduGroups.remove(idx);
+        else expandedEduGroups.add(idx);
+        render(1);
+      });
+      card.addView(gh);
+
+      if (expanded) {
+        for (int i = 0; i < group.items.length; i++) {
+          View div = new View(this);
+          div.setBackgroundColor(0xfff0f3f8);
+          card.addView(div, -1, dp(1));
+          card.addView(eduListRow(group.items[i], gColors[g]));
+        }
       }
-    });
+      page.addView(card);
+      gap(page, 12);
+    }
+  }
+  View heroStat(String value, String label) {
+    LinearLayout col = box(false);
+    col.setGravity(Gravity.CENTER);
+    TextView v = text(value, 20, white, true);
+    v.setGravity(Gravity.CENTER);
+    TextView l = text(label, 11, 0xffd8e6ff, false);
+    l.setGravity(Gravity.CENTER);
+    col.addView(v);
+    gap(col, 2);
+    col.addView(l);
+    return col;
+  }
+  View featuredEduCard(EduMenu.Item item, int color, int iconId, String sub) {
+    LinearLayout card = box(true);
+    card.setBackground(round(white, 16));
+    pad(card, 12, 13);
+    ImageView badge = new ImageView(this);
+    badge.setImageDrawable(icon(iconId, color));
+    pad(badge, 8, 8);
+    badge.setBackground(round((color & 0xffffff) | 0x18000000, 12));
+    card.addView(badge, dp(38), dp(38));
+    LinearLayout labels = box(false);
+    pad(labels, 10, 0);
+    TextView t = text(item.title.replace("查询", "").replace("课程", ""), 14, ink, true);
+    t.setSingleLine(true);
+    TextView s = text(sub, 11, muted, false);
+    s.setSingleLine(true);
+    labels.addView(t);
+    gap(labels, 3);
+    labels.addView(s);
+    grow(card, labels);
+    tap(card, () -> openEduItem(item));
     return card;
+  }
+  View eduListRow(EduMenu.Item item, int dotColor) {
+    LinearLayout row = box(true);
+    pad(row, 16, 13);
+    View dot = new View(this);
+    dot.setBackground(round((dotColor & 0xffffff) | 0xaa000000, 4));
+    row.addView(dot, dp(6), dp(6));
+    row.addView(new Space(this), dp(12), 1);
+    LinearLayout labels = box(false);
+    TextView t = text(item.title, 15, ink, false);
+    t.setSingleLine(true);
+    labels.addView(t);
+    grow(row, labels);
+    TextView desc = text(item.desc, 12, muted, false);
+    row.addView(desc);
+    row.addView(new Space(this), dp(6), 1);
+    row.addView(text("›", 16, 0xff94a3b8, false));
+    tap(row, () -> openEduItem(item));
+    return row;
+  }
+  void openEduItem(EduMenu.Item item) {
+    if (item.nativeTab == -2) {
+      render(0);
+    } else if (item.nativeTab == -3) {
+      Runnable go = () -> {
+        startActivity(new Intent(this, RoomActivity.class));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+      };
+      if (!CampusVpnService.isConnected()) showVpnSheet(go);
+      else go.run();
+    } else if (item.nativeTab >= 0) {
+      Intent it = new Intent(this, EduActivity.class).putExtra("tab", item.nativeTab);
+      startActivity(it);
+      overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    } else {
+      Runnable go = () -> EduActivity.openPortalPath(this, item.path);
+      if (!CampusVpnService.isConnected()) showVpnSheet(go);
+      else go.run();
+    }
   }
   void title(String s, String label, Runnable fn) {
     LinearLayout line = box(true);
@@ -872,10 +995,7 @@ public class Main extends Base {
   void schedule() {
     LinearLayout head = box(true);
     grow(head, text("我的课表", 24, ink, true));
-    head.addView(button("刷新缓存", () -> {
-      startActivity(new Intent(this, EduActivity.class));
-      overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-    }));
+    head.addView(button("刷新缓存", this::refreshEduCache));
     head.addView(button("＋", () -> edit(null)));
     page.addView(head);
     gap(page, 10);
@@ -1327,7 +1447,145 @@ public class Main extends Base {
       gap(page, 9);
     }
     gap(page, 12);
-    page.addView(text("TYUT Link 0.9.0 · 内置 OpenConnect 9.21 (LGPL-2.1)、OpenSSL 3.5、libxml2、jsoup 与 Kotlin。", 12, muted, false));
+    LinearLayout updateRow = box(true);
+    updateRow.setBackground(round(white, 15));
+    pad(updateRow, 16, 14);
+    LinearLayout uLabels = box(false);
+    uLabels.addView(text("检查更新", 16, ink, true));
+    gap(uLabels, 4);
+    String curVer = currentVersion();
+    uLabels.addView(text("当前版本 v" + curVer + " · 可选升级，不强制更新", 12, muted, false));
+    grow(updateRow, uLabels);
+    updateRow.addView(text("检查 ›", 14, blue, true));
+    tap(updateRow, this::checkUpdate);
+    page.addView(updateRow);
+    gap(page, 12);
+    LinearLayout repoCard = box(false);
+    repoCard.setBackground(round(white, 15));
+    pad(repoCard, 16, 14);
+    repoCard.addView(text("开发者反馈 · 开源仓库", 16, ink, true));
+    gap(repoCard, 5);
+    repoCard.addView(text("欢迎提 Issue 和 PR，如果觉得好用也欢迎给仓库点个 Star，这真的对我很重要！",
+                          13, muted, false));
+    gap(repoCard, 8);
+    TextView repoLink = text("github.com/G1en-114/tyut-link", 13, blue, true);
+    repoCard.addView(repoLink);
+    gap(repoCard, 10);
+    LinearLayout repoActions = box(true);
+    TextView starBtn = button("去点 Star / 提 Issue", () ->
+        startActivity(new Intent(Intent.ACTION_VIEW,
+            Uri.parse("https://github.com/G1en-114/tyut-link"))));
+    starBtn.setBackground(round(0xffeaf0ff, 11));
+    starBtn.setTextSize(13);
+    starBtn.setMinHeight(dp(38));
+    TextView copyBtn = button("复制链接", () -> {
+      android.content.ClipboardManager cb = getSystemService(android.content.ClipboardManager.class);
+      if (cb != null) {
+        cb.setPrimaryClip(android.content.ClipData.newPlainText(
+            "repo", "https://github.com/G1en-114/tyut-link"));
+        msg("已复制仓库链接");
+      }
+    });
+    copyBtn.setTextSize(13);
+    copyBtn.setMinHeight(dp(38));
+    repoActions.addView(starBtn, new LinearLayout.LayoutParams(0, dp(38), 1));
+    repoActions.addView(new Space(this), dp(8), 1);
+    repoActions.addView(copyBtn, new LinearLayout.LayoutParams(dp(96), dp(38)));
+    repoCard.addView(repoActions);
+    page.addView(repoCard);
+    gap(page, 12);
+    page.addView(text("TYUT Link " + curVer + " · 内置 OpenConnect 9.21 (LGPL-2.1)、OpenSSL 3.5、libxml2、jsoup 与 Kotlin。", 12, muted, false));
+  }
+  String currentVersion() {
+    try {
+      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (Exception e) {
+      return "0.9.7";
+    }
+  }
+  static boolean isNewerVersion(String remote, String local) {
+    String r = remote == null ? "" : remote.replaceFirst("^[vV]", "").trim();
+    String l = local == null ? "" : local.replaceFirst("^[vV]", "").trim();
+    String[] rp = r.split("\\.");
+    String[] lp = l.split("\\.");
+    int n = Math.max(rp.length, lp.length);
+    for (int i = 0; i < n; i++) {
+      int rv = 0, lv = 0;
+      try { if (i < rp.length) rv = Integer.parseInt(rp[i].replaceAll("[^0-9]", "")); } catch (Exception ignored) {}
+      try { if (i < lp.length) lv = Integer.parseInt(lp[i].replaceAll("[^0-9]", "")); } catch (Exception ignored) {}
+      if (rv != lv) return rv > lv;
+    }
+    return false;
+  }
+  void checkUpdate() {
+    msg("正在检查 GitHub 最新版本…");
+    worker.execute(() -> {
+      try {
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+            new java.net.URL("https://api.github.com/repos/G1en-114/tyut-link/releases/latest").openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(10000);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        conn.setRequestProperty("User-Agent", "TYUT-Link");
+        int code = conn.getResponseCode();
+        if (code == 404) {
+          conn.disconnect();
+          runOnUiThread(() -> msg("暂未发布 GitHub Release，当前已是最新的本地版本"));
+          return;
+        }
+        if (code < 200 || code >= 300) {
+          conn.disconnect();
+          runOnUiThread(() -> msg("检查更新失败（HTTP " + code + "）"));
+          return;
+        }
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"))) {
+          String line;
+          while ((line = br.readLine()) != null) sb.append(line);
+        } finally {
+          conn.disconnect();
+        }
+        JSONObject rel = new JSONObject(sb.toString());
+        String tag = rel.optString("tag_name", "");
+        String htmlUrl = rel.optString("html_url", "https://github.com/G1en-114/tyut-link/releases");
+        String notes = rel.optString("body", "无更新说明").trim();
+        if (notes.length() > 300) notes = notes.substring(0, 300) + "…";
+        String apkUrl = htmlUrl;
+        JSONArray assets = rel.optJSONArray("assets");
+        if (assets != null) {
+          for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.optJSONObject(i);
+            if (a != null && a.optString("name", "").endsWith(".apk")) {
+              apkUrl = a.optString("browser_download_url", htmlUrl);
+              break;
+            }
+          }
+        }
+        final String dlUrl = apkUrl;
+        final String summary = notes;
+        final String localVer = currentVersion();
+        runOnUiThread(() -> {
+          if (!isNewerVersion(tag, localVer)) {
+            msg("当前已是最新版本 v" + localVer);
+            return;
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("发现新版本 " + tag)
+              .setMessage("当前版本：v" + localVer + "\n\n" + summary + "\n\n你可以自由选择是否更新，保留旧版本不影响正常使用。")
+              .setNegativeButton("暂不更新", null)
+              .setNeutralButton("跳过此版本", (d, w) -> {
+                prefs.edit().putString("skipped_version", tag).apply();
+                msg("已跳过 " + tag);
+              })
+              .setPositiveButton("前往下载", (d, w) -> {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl)));
+              })
+              .show();
+        });
+      } catch (Exception e) {
+        runOnUiThread(() -> msg("检查更新失败，请检查网络连接"));
+      }
+    });
   }
   void editAccount(Vault.Account acc, Vault.Credentials existing) {
     LinearLayout form = box(false);

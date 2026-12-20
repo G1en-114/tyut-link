@@ -1,62 +1,47 @@
 # TYUT Link · 太理通
 
-面向太原理工大学师生的非官方校园工具，Android 预览版为 0.4.0，Linux 预览版为 0.3.0。两个客户端共用 [校园服务目录](shared/services.tsv)，收藏、账号和课表留在各自设备。
+面向太原理工大学师生的非官方校园工具，**Android 版为 `0.9.8`**，Linux 版为 `0.3.0`。两个客户端共用 [校园服务目录](shared/services.tsv)，收藏、账号、课表和缓存仅保存在各自设备本地。
 
-| 功能 | Linux | Android 8.0 及以上 |
+> 欢迎提 Issue 和 PR，如果觉得好用也欢迎给仓库点个 **Star**！
+
+| 功能 | Android 8.0 及以上 | Linux |
 | --- | --- | --- |
-| 校园网站 | 系统默认浏览器，沿用浏览器会话 | 应用内 WebView |
-| 服务目录 | 搜索、星标置顶、右键复制链接 | 搜索、星标置顶、只看收藏 |
-| 公开通知 | 前往站点查看 | 本科生院、图书馆、校园官网的原生列表和正文 |
-| 课表 | 访问教务平台 | 手动排课、教学周与单双周，首页显示下一门课 |
-| 校外接入 | 上游 VPNManager 和 OpenConnect | 依赖手机已有的校园 VPN 或校内网络 |
-
-教学服务管理平台使用内网地址 `http://192.168.200.100/`。请确认接入可信的校园网或校园 VPN 并核对登录页面。其他网络可能使用相同的地址，HTTP 未加密。客户端不会自动提交教务密码。
+| 校园 VPN | 内置 OpenConnect 9.21（`array` 协议，严格 CA 校验，支持 `vpn1` / `vpn3`） | 上游 VPNManager + OpenConnect |
+| 课表 | 默认首页 · 7×11 彩色周课表、`日/周` 切换、精确冬夏作息、自动读取当前教学周 | 访问教务平台 |
+| 教务系统 | 全部 36 个模块卡片化；高频项原生 UI + 离线缓存（课表、成绩、考试、培养方案、尚/曾不及格、空闲教室） | 访问教务平台 |
+| 校园服务与通知 | 发现页合并服务目录（含智慧校园 CAS、超星图书馆、收藏置顶）与公开通知离线阅读 | 默认浏览器打开、搜索、星标置顶 |
+| 凭据保护 | Android Keystore（AES-256-GCM），VPN / 教务 / 智慧校园三组账号独立保存 | 桌面系统密钥环（Secret Service） |
+| 版本更新 | 「我的 → 检查更新」可选检查 GitHub Releases（不强制更新，可跳过版本） | 手动拉取构建 |
 
 ## Android
 
-进入「通知」选择来源。应用提取公开主页的文章链接并缓存最近一次成功读取的列表。打开过的正文会保存在系统可回收缓存中，图片、附件和交互内容可点「查看原页」。网站结构变化会影响提取结果。
+### 页面布局（4 个底部标签）
 
-「课表」按星期管理本地课程。点「设置开学周」并选择第一教学周内任一天，客户端按周一计算教学周。添加课程时可选择每周、单周或双周。同一星期、同一时间且周次重合时会提示确认。选择星期后点「添加」，已有课程点开即可编辑或删除。课表不会自动导入教务系统，卸载应用会移除本机数据。应用不向自建服务器上传数据。站点可在应用内 WebView 保留登录会话。
+1. **课表（默认首页）**：7×11 彩色周网格，自动匹配太理冬夏作息（冬季 10 月–4 月，夏季 5 月–9 月第 5–8 节自动顺延 30 分钟），`[非本周]` 自动置灰，支持 `日 / 周` 视图切换；点击课程弹出圆角详情卡片。刷新课表时自动读取服务器 `currentZc` 计算开学周，无需手动设置。
+2. **教务**：顶部蓝色汇总卡片显示离线缓存时间和统计，支持 **一键刷新缓存**（未连接内置 VPN 时会先弹出底部快捷连接面板，连上后自动继续）。
+   - **原生离线模块**：本学期课表、课程成绩查询、考试时间地点、方案完成情况、尚不及格课程、曾不及格课程
+   - **原生实时查询**：空闲教室查询（默认明向校区 / 当前周次 / 当天星期，支持联动教学楼与节次筛选）
+   - **全部其余教务菜单**：历年课表、教室/实验室/班级课表、实习/教材、模块/方案成绩、成绩统计、选课、补考报名、学生评教、辅修与学籍异动申请、意见反馈（携带登录态 Cookie 在应用内 WebView 打开）
+3. **发现**：顶部 `服务 | 通知` 切换，包含校园官网、图书馆、本科生院、智慧校园统一认证（CAS）、超星图书馆、正版软件等，支持搜索和收藏置顶。
+4. **我的**：内置校园 VPN 登录（默认网关 `vpn1.tyut.edu.cn` / `vpn3.tyut.edu.cn`，认证方式默认 `ldap_teacher`）、三组独立账号管理、可选 GitHub 检查更新、开发者反馈与开源仓库入口。
 
-「网络设置」进入手机的 VPN 设置。系统显示 VPN 连接仅说明设备启用了 VPN，无法据此判定校内服务可用。移动端没有内置 OpenConnect。
+### 构建 Android 包
 
-### 构建 Android 预览包
-
-需要 Kotlin 2.4.0（kotlinc 或本地 Gradle 9.7.1 缓存）、JDK 17 或以上、curl、sha256sum、Android SDK Platform 35 和 Build Tools 35.0.1。将 ANDROID_HOME 设为 SDK 目录后在仓库根目录运行以下命令。
+需要 Kotlin 2.4.0（`kotlinc` 或本地 Gradle 9.7.1 缓存）、JDK 17+、Android NDK r27d（用于构建 `libtyutvpn.so`）、Android SDK Platform 35 和 Build Tools 35.0.1。
 
 ```sh
+# 1. 构建 arm64-v8a / x86_64 的 OpenConnect + OpenSSL + libxml2 原生库
+./android/native.sh
+
+# 2. 运行单测（TermTest / NoticesTest / RoutesTest / EduClientTest）、16KB 页对齐与 APK 签名验证
 ./android/build.sh
 ```
 
-构建脚本会运行课表与通知解析测试，下载并校验 jsoup 1.18.3，在 build/android 生成本地预览签名密钥、APK 和签名验证结果。保留密钥以便覆盖安装。预览密钥使用开发密码，请勿作为正式发布密钥或提交到仓库。APK 内 assets/jsoup-LICENSE 包含第三方许可。
-
-独立运行通知提取测试可使用下列命令。
-
-```sh
-javac -cp build/android/jsoup.jar -d build/parser android/src/cn/tyutlink/app/Notices.java android/tests/NoticesTest.java
-java -cp build/parser:build/android/jsoup.jar cn.tyutlink.app.NoticesTest
-```
+签名密钥位于 `build/android/preview.p12`（已在 `.gitignore` 中忽略，请自行备份以便覆盖安装；切勿提交到仓库或作为正式发布私钥泄露）。
 
 ## Linux
 
-右上角「账号管理」分为校园 VPN 与教务平台。每项独立读取、修改和删除，账号与密码一起存放在桌面系统密钥环。教务账号仅供管理，不会发送给 VPN 或自动填写到浏览器。密钥环不可用时仍可手动输入 VPN 凭据。
-
-在应用菜单打开 TYUT Link。右侧支持 Ctrl+K 搜索学校公开入口，点击后使用默认浏览器打开。左侧选择 VPN1 或 VPN3，手动填写 VPN 账号密码或点击「填入已存账号」，点击登录并连接。系统弹出的 Polkit 授权框用于本机管理员授权，请区分两种密码。断开或正常关闭窗口会结束本次连接。请勿同时运行多个实例或其他使用 tyutvpn 的服务。
-
-- [学校 VPN 说明](https://iadmin.tyut.edu.cn/info/1155/16883.htm)。上游默认认证方法为 ldap_teacher，学生账号兼容性仍需验证。已连接表示进程存活且系统出现 tyutvpn 接口，不保证每个站点可达。
-- [学校 CARSI 说明](https://iadmin.tyut.edu.cn/fwzc/CARSI/zqsyCARSIhVPN.htm)。使用 CARSI 前请先断开 VPN。业务系统仍可要求独立登录。
-- 本版没有自动分流。VPN 可能改变默认路由和 DNS。首次测试请检查连接前后的普通上网、校内资源访问和断开后的网络恢复。
-
-### 构建与安装
-
-Arch Linux x86_64 需要 Qt 6（含 SVG）、libsecret（secret-tool）、Secret Service 密钥环、支持 Array 的 OpenConnect、vpnc、Python 3、Polkit 和桌面授权代理。构建还需 base-devel、CMake 和 Ninja。在项目根目录执行以下命令生成本地包。
-
-```sh
-cd packaging
-makepkg -s
-```
-
-用系统软件包管理器安装生成的 tyut-connect-0.3.0-1-x86_64.pkg.tar.zst，卸载同名软件包即可移除本项目。未安装时可在项目根目录构建并预览界面。
+右上角「账号管理」分为校园 VPN 与教务平台，独立存放在桌面系统密钥环。右侧支持 `Ctrl+K` 搜索学校入口并调用默认浏览器打开。左侧支持选择 `vpn1` / `vpn3` 与认证方式（默认 `ldap_teacher`）。
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -65,10 +50,9 @@ ctest --test-dir build --output-on-failure
 ./build/tyut-connect
 ```
 
-预览构建默认查找 /usr/local/lib/tyut-connect/bridge.py，Arch 包使用 /usr/lib/tyut-connect/bridge.py。授权组件必须位于管理员拥有且普通用户不可写的路径。不要以 root 运行图形界面。
+## 说明与致谢
 
-## 上游依赖和验证范围
-
-CMake 按固定提交下载 [tyut-vpn4openconnect](https://github.com/QcN3ep/tyut-vpn4openconnect/tree/6e273af0f0007ea68bb8c7ec7a055dd43e9e07f8) 的 Python 模块、证书和许可文件，逐个校验 SHA-256。升级时需同步更新提交号与摘要。源码仓库不复制上游代码。无需运行上游安装脚本、systemd 服务或油猴脚本。
-
-Qt 客户端通过 pkexec 按次启动隔离模式 Python 组件，收到 ready 后经标准输入传入本次凭据。组件调用上游 VPNManager，向桌面仅返回状态，输入管道关闭触发清理。仅在账号管理中明确保存时写入系统密钥环。测试覆盖界面筛选、上游进程管理、无效参数和管道生命周期，模拟 OpenConnect，不涉及真实授权或网关。
+- 校园 VPN 实现基于 [OpenConnect 9.21](https://www.infradead.org/openconnect/)（LGPL-2.1）、OpenSSL 3.5、libxml2 以及 [tyut-vpn4openconnect](https://github.com/QcN3ep/tyut-vpn4openconnect) 的网关配置与证书。
+- Android 通知与教务 HTML 解析使用 [jsoup](https://jsoup.org/)。
+- 本项目为非官方开源工具，仅在本地处理和缓存数据，不向任何自建服务器上传账号密码或个人数据。
+- **开发者反馈**：https://github.com/G1en-114/tyut-link
