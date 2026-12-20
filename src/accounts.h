@@ -68,11 +68,12 @@ inline void request(QWidget *owner, Service service, Operation op,
 inline void edit(QWidget *parent, Service service) {
   QDialog dialog(parent);
   dialog.setWindowTitle(name(service) + " · 账号管理");
-  dialog.setMinimumWidth(420);
+  dialog.setMinimumWidth(320);
   auto layout = new QVBoxLayout(&dialog);
   auto note = new QLabel(service == Service::Vpn
                              ? "此账号仅用于连接校园 VPN。"
-                             : "教务账号独立保存，浏览器仍需手动登录。");
+                             : "教务账号单独保存，平台登录需手动输入。");
+  note->setWordWrap(true);
   auto user = new QLineEdit;
   auto password = new QLineEdit;
   user->setPlaceholderText(service == Service::Vpn ? "VPN 账号" : "学号或工号");

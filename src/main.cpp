@@ -1,12 +1,15 @@
 #include "accounts.h"
+#include "design.h"
+#include "reader.h"
 #include <QtWidgets>
 
 struct Site {
   QString title, category, url;
 };
 const QList<Site> sites = {
-    {"本科生院", "教学 · 教务通知", "https://jwc.tyut.edu.cn/"},
+    {"教学服务管理平台", "校内 · 教务登录", "http://192.168.200.100/"},
     {"图书馆", "学术 · 文献检索", "https://lib.tyut.edu.cn/"},
+    {"本科生院", "教务通知", "https://jwc.tyut.edu.cn/"},
     {"校园官网", "资讯 · 学校公告", "https://www.tyut.edu.cn/"},
     {"正版软件", "工具 · WPS 365", "https://iadmin.tyut.edu.cn/fwzc/zbrj.htm"},
     {"校外查阅文献", "学术 · CARSI 与 VPN",
@@ -32,132 +35,196 @@ public:
   QElapsedTimer elapsed;
   QTimer tick;
   QString username;
+  QBoxLayout *columns;
+  QStackedWidget *stack = new QStackedWidget;
+  Reader *reader;
+  QScrollArea *scroll = new QScrollArea;
+  QFrame *panel = new QFrame;
+  int count = 2;
   Window() {
-    setWindowTitle("TYUT Connect  ·  太理通");
-    resize(960, 650);
-    setStyleSheet(R"(
- QWidget {background:#f4f6fa;color:#152e4b;font-size:15px;}
- #panel, #panel QLabel {background:#102e49;color:white;border-radius:18px;}
- #panel QLabel {background:transparent;border-radius:0;}
- #panel #hint {color:#b9cedf;font-size:13px;}
- #panel #status {color:#67ebce;font-weight:700;font-size:26px;}
- #heading {font-size:26px;font-weight:700;}
- #muted {color:#526983;font-size:13px;}
- QLineEdit,QComboBox {border:1px solid #d9e1ea;border-radius:9px;background:white;color:#162f49;padding:10px;selection-background-color:#176b80;}
- QLineEdit:focus,QComboBox:focus {border:1px solid #16a897;}
- QPushButton {background:white;border:1px solid #dfe6ee;border-radius:12px;text-align:left;padding:14px;color:#173958;font-weight:600;}
- QPushButton:hover,QPushButton:focus {border:1px solid #089b89;background:#e9faf6;}
- #primary {background:#62e6c8;border:0;text-align:center;color:#0a3641;font-weight:700;}
- #primary:hover {background:#91f4dd;}
- #primary:disabled {background:#9aafbe;}
- )");
-    auto root = new QHBoxLayout(this);
-    root->setContentsMargins(24, 24, 24, 24);
-    root->setSpacing(30);
-    auto panel = new QFrame;
-    panel->setObjectName("panel");
-    panel->setFixedWidth(312);
-    root->addWidget(panel);
-    auto left = new QVBoxLayout(panel);
-    left->setContentsMargins(24, 26, 24, 24);
-    left->setSpacing(11);
-    auto label = [](QString s, QString style) {
-      auto l = new QLabel(s);
+    setWindowTitle("TYUT Link");
+    setObjectName("window");
+    setStyleSheet(theme);
+    resize(1050, 745);
+    auto root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->addWidget(stack);
+    stack->addWidget(scroll);
+    scroll->setWidgetResizable(true);
+    auto canvas = new QWidget;
+    canvas->setObjectName("canvas");
+    scroll->setWidget(canvas);
+    reader = new Reader([this] { stack->setCurrentIndex(0); });
+    stack->addWidget(reader);
+    auto label = [](QString text, QString style) {
+      auto l = new QLabel(text);
       l->setObjectName(style);
       return l;
     };
-    left->addWidget(label("TYUT   /   CONNECT     +", ""));
-    left->addSpacing(18);
+    auto outer = new QVBoxLayout(canvas);
+    outer->setContentsMargins(22, 16, 22, 22);
+    outer->setSpacing(20);
+    auto top = new QHBoxLayout;
+    outer->addLayout(top);
+    auto logo = new QLabel;
+    logo->setStyleSheet("background:#3656d9;border-radius:12px;padding:6px;");
+    logo->setPixmap(glyph(13, "white").pixmap(27, 27));
+    top->addWidget(logo);
+    top->addSpacing(4);
+    top->addWidget(label("TYUT Link", "brand"));
+    top->addStretch();
+    auto accounts = new QPushButton(glyph(10), " 账号管理");
+    auto menu = new QMenu(accounts);
+    for (auto service : {Accounts::Service::Vpn, Accounts::Service::Academic})
+      menu->addAction(Accounts::name(service), this,
+                      [this, service] { Accounts::edit(this, service); });
+    accounts->setMenu(menu);
+    top->addWidget(accounts);
+    columns = new QBoxLayout(QBoxLayout::LeftToRight);
+    columns->setSpacing(24);
+    outer->addLayout(columns);
+    panel->setObjectName("panel");
+    columns->addWidget(panel, 0, Qt::AlignTop);
+    auto left = new QVBoxLayout(panel);
+    left->setContentsMargins(17, 17, 17, 17);
+    left->setSpacing(11);
+    auto banner = new Banner;
+    auto title = new QVBoxLayout(banner);
+    title->setContentsMargins(18, 18, 12, 20);
+    title->addWidget(label("校园 VPN", "eyebrow"));
     state->setObjectName("status");
-    left->addWidget(state);
-    detail->setObjectName("hint");
-    detail->setWordWrap(true);
-    detail->setMinimumHeight(48);
-    left->addWidget(detail);
-    left->addStretch();
+    title->addWidget(state);
+    title->addStretch();
+    left->addWidget(banner);
+    left->addSpacing(4);
     gateway->addItems({"vpn1.tyut.edu.cn", "vpn3.tyut.edu.cn"});
+    gateway->setStyleSheet("QComboBox::drop-down {border:none;width:28px;}");
+    auto arrow = new QLabel("⌄", gateway);
+    arrow->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto gatewayLayout = new QHBoxLayout(gateway);
+    gatewayLayout->setContentsMargins(0, 0, 14, 6);
+    gatewayLayout->addWidget(arrow, 0, Qt::AlignRight | Qt::AlignVCenter);
+    for (int i = 0; i < 2; i++)
+      gateway->setItemIcon(i, glyph(8));
+    left->addWidget(label("接入网关", "muted"));
+    left->addWidget(gateway);
+    auto row = new QHBoxLayout;
+    row->addWidget(label("VPN 登录", "muted"));
+    row->addStretch();
+    auto fill = new QPushButton("填入已存账号");
+    fill->setObjectName("link");
+    row->addWidget(fill);
+    left->addLayout(row);
     user->setPlaceholderText("VPN 账号");
     password->setPlaceholderText("VPN 密码");
+    user->addAction(glyph(10, "#7081a5"), QLineEdit::LeadingPosition);
+    password->addAction(glyph(9, "#7081a5"), QLineEdit::LeadingPosition);
     password->setEchoMode(QLineEdit::Password);
-    left->addWidget(label("接入网关", "hint"));
-    left->addWidget(gateway);
-    left->addWidget(label("校园 VPN 账号", "hint"));
+    auto eye =
+        password->addAction(glyph(12, "#7081a5"), QLineEdit::TrailingPosition);
+    eye->setToolTip("按住查看密码");
+    for (auto b : password->findChildren<QToolButton *>())
+      if (b->defaultAction() == eye) {
+        connect(b, &QToolButton::pressed, this,
+                [this] { password->setEchoMode(QLineEdit::Normal); });
+        connect(b, &QToolButton::released, this,
+                [this] { password->setEchoMode(QLineEdit::Password); });
+      }
     left->addWidget(user);
     left->addWidget(password);
-    left->addSpacing(6);
+    left->addSpacing(3);
     action->setObjectName("primary");
     left->addWidget(action);
-    left->addWidget(label("关闭应用将断开 VPN。", "hint"));
-    auto fill = new QPushButton("使用已保存的 VPN 账号");
-    left->insertWidget(left->indexOf(action), fill);
+    detail->setObjectName("muted");
+    detail->setWordWrap(true);
+    detail->setMinimumHeight(42);
+    left->addWidget(detail);
     connect(fill, &QPushButton::clicked, this, [this, fill] {
       fill->setEnabled(false);
       action->setEnabled(false);
-      Accounts::request(this, Accounts::Service::Vpn, Accounts::Operation::Load,
-                        [this, fill](bool ok, QString account, QString secret) {
-                          action->setEnabled(true);
-                          fill->setEnabled(true);
-                          if (!ok) {
-                            detail->setText(
-                                "请在账号管理中保存 VPN 账号或解锁密钥环。");
-                            return;
-                          }
-                          user->setText(account);
-                          password->setText(secret);
-                          detail->setText("已填入 VPN 账号，点击登录并连接。");
-                        });
+      Accounts::request(
+          this, Accounts::Service::Vpn, Accounts::Operation::Load,
+          [this, fill](bool ok, QString account, QString secret) {
+            action->setEnabled(true);
+            fill->setEnabled(true);
+            if (!ok) {
+              detail->setText("未找到 VPN 账号，请检查账号管理或密钥环。");
+              return;
+            }
+            user->setText(account);
+            password->setText(secret);
+            detail->setText(available().isEmpty() ? "已填入 VPN 账号。"
+                                                  : available());
+          });
     });
-    connect(&process, &QProcess::stateChanged, this, [fill](auto value) {
-      fill->setEnabled(value == QProcess::NotRunning);
-    });
-    fill->setVisible(available().isEmpty());
+    connect(&process, &QProcess::stateChanged, this,
+            [fill](auto v) { fill->setEnabled(v == QProcess::NotRunning); });
     auto right = new QVBoxLayout;
-    root->addLayout(right, 1);
     right->setSpacing(14);
-    auto header = new QHBoxLayout;
-    header->addWidget(label("校园资源", "heading"));
-    header->addStretch();
-    auto accounts = new QPushButton("账号管理");
-    auto menu = new QMenu(accounts);
-    for (auto service : {Accounts::Service::Vpn, Accounts::Service::Academic})
-      menu->addAction(Accounts::name(service), this, [this, service] {
-        Accounts::edit(this, service);
-        if (service == Accounts::Service::Vpn &&
-            process.state() == QProcess::NotRunning) {
-          user->clear();
-          password->clear();
-        }
-      });
-    accounts->setMenu(menu);
-    header->addWidget(accounts);
-    right->addLayout(header);
-    right->addWidget(
-        label("使用默认浏览器打开，部分服务需要单独登录。", "muted"));
-    search->setPlaceholderText("搜索服务或关键词     Ctrl + K");
+    columns->addLayout(right, 1);
+    right->addWidget(label("校园服务", "heading"));
+    search->setObjectName("search");
+    search->setPlaceholderText("搜索服务、通知或指南");
+    search->addAction(glyph(11, "#7383a4"), QLineEdit::LeadingPosition);
     search->setClearButtonEnabled(true);
     right->addWidget(search);
+    right->addLayout(grid);
+    grid->setSpacing(12);
     auto shortcut = new QShortcut(QKeySequence("Ctrl+K"), this);
     connect(shortcut, &QShortcut::activated, this, [this] {
-      search->setFocus();
-      search->selectAll();
+      if (stack->currentIndex() == 0) {
+        search->setFocus();
+        search->selectAll();
+      }
     });
-    right->addLayout(grid, 1);
-    grid->setSpacing(12);
-    for (auto site : sites) {
-      auto b = new QPushButton(site.title + "   ↗\n" + site.category);
+    QStringList colors = {"#3455d9", "#0c907f", "#bd6315", "#8041b6", "#2976c8",
+                          "#b84772", "#167a8a", "#515cca", "#9a6316"};
+    for (int i = 0; i < sites.size(); i++) {
+      auto site = sites[i];
+      auto b = new QPushButton;
+      b->setObjectName("tile");
+      b->setAccessibleName(site.title);
+      b->setFixedHeight(89);
+      b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+      auto line = new QHBoxLayout(b);
+      line->setContentsMargins(15, 10, 15, 10);
+      line->setSpacing(12);
+      auto icon = new QLabel;
+      icon->setFixedSize(46, 46);
+      icon->setPixmap(glyph(i, colors[i]).pixmap(24, 24));
+      icon->setStyleSheet("border-radius:13px;padding:11px;background:#17" +
+                          colors[i].mid(1) + ";");
+      line->addWidget(icon);
+      auto names = new QVBoxLayout;
+      names->setSpacing(4);
+      names->setAlignment(Qt::AlignVCenter);
+      auto main = label(site.title, "");
+      main->setStyleSheet("font-size:16px;font-weight:600;");
+      names->addWidget(main);
+      names->addWidget(label(site.category, "muted"));
+      line->addLayout(names, 1);
+      line->addWidget(label("›", "muted"));
+      for (auto child : b->findChildren<QLabel *>())
+        child->setAttribute(Qt::WA_TransparentForMouseEvents);
       b->setToolTip(site.url);
-      b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-      b->setCursor(Qt::PointingHandCursor);
       cards << b;
       connect(b, &QPushButton::clicked, this, [this, site] {
-        if (!QDesktopServices::openUrl(QUrl(site.url)))
-          QMessageBox::warning(this, "无法打开浏览器", site.url);
+        if (site.url.startsWith("http:") &&
+            QMessageBox::question(
+                this, "教学服务管理平台",
+                "请确认已接入可信的校园网或校园 VPN。\n192.168.200.100 "
+                "使用未加密的 HTTP，其他网络可能指向不同设备。继续访问？",
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No) != QMessageBox::Yes)
+          return;
+        stack->setCurrentWidget(reader);
+        reader->open({site.title, QUrl(site.url)});
       });
     }
     right->addWidget(empty);
-    right->addWidget(label(
-        "太理通    /    非官方客户端                                   v0.1.1",
-        "muted"));
+    right->addStretch();
+    for (auto b : findChildren<QPushButton *>())
+      b->setCursor(Qt::PointingHandCursor);
     connect(search, &QLineEdit::textChanged, this, &Window::filter);
     filter("");
     connect(action, &QPushButton::clicked, this, &Window::toggle);
@@ -179,20 +246,25 @@ public:
                           .arg(s / 60 % 60, 2, 10, QChar('0'))
                           .arg(s % 60, 2, 10, QChar('0')));
     });
-    detail->setText("连接后可访问账号有权限的校内资源。");
-    if (!available().isEmpty()) {
-      state->setText("等待配置");
-      detail->setText(available());
-      action->setText("查看配置说明");
-      password->setEnabled(false);
-    }
+    detail->setText(available().isEmpty() ? "关闭应用将断开 VPN。"
+                                          : available());
+  }
+  void resizeEvent(QResizeEvent *event) override {
+    QWidget::resizeEvent(event);
+    bool compact = width() < 925;
+    columns->setDirection(compact ? QBoxLayout::TopToBottom
+                                  : QBoxLayout::LeftToRight);
+    panel->setMinimumWidth(compact ? 0 : 345);
+    panel->setMaximumWidth(compact ? QWIDGETSIZE_MAX : 345);
+    count = width() < 610 ? 1 : 2;
+    filter(search->text());
   }
   QString available() {
     if (!QFileInfo("/usr/bin/openconnect").isExecutable() ||
         !QFileInfo(BRIDGE).isExecutable() ||
         !QFileInfo("/usr/bin/pkexec").isExecutable())
-      return "需要安装 OpenConnect、Polkit "
-             "和本项目的连接组件。右侧资源可直接使用。";
+      return "连接需要 OpenConnect、Polkit "
+             "和连接组件。校内可直接使用校园服务。";
     return {};
   }
   void filter(QString term) {
@@ -200,11 +272,11 @@ public:
     for (int i = 0; i < cards.size(); i++) {
       auto b = cards[i];
       grid->removeWidget(b);
-      bool match = (b->text() + sites[i].url)
+      bool match = (sites[i].title + sites[i].category + sites[i].url)
                        .contains(term.trimmed(), Qt::CaseInsensitive);
       b->setVisible(match);
       if (match) {
-        grid->addWidget(b, n / 2, n % 2);
+        grid->addWidget(b, n / count, n % count);
         n++;
       }
     }
