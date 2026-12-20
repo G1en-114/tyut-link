@@ -27,7 +27,7 @@ public:
   QProcess process;
   QLineEdit *user = new QLineEdit, *password = new QLineEdit,
             *search = new QLineEdit;
-  QComboBox *gateway = new QComboBox;
+  QComboBox *gateway = new QComboBox, *role = new QComboBox;
   QLabel *state = new QLabel("尚未连接"), *detail = new QLabel,
          *empty = new QLabel("没有匹配的服务，试试其他关键词");
   QPushButton *action = new QPushButton("登录并连接");
@@ -106,6 +106,18 @@ public:
       gateway->setItemIcon(i, glyph(8));
     left->addWidget(label("接入网关", "muted"));
     left->addWidget(gateway);
+    role->setEditable(true);
+    role->addItem("ldap_teacher");
+    role->setCurrentText(
+        preferences.value("vpn_method", "ldap_teacher").toString());
+    role->setStyleSheet("QComboBox::drop-down {border:none;width:28px;}");
+    auto roleArrow = new QLabel("⌄", role);
+    roleArrow->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto roleLayout = new QHBoxLayout(role);
+    roleLayout->setContentsMargins(0, 0, 14, 6);
+    roleLayout->addWidget(roleArrow, 0, Qt::AlignRight | Qt::AlignVCenter);
+    left->addWidget(label("认证方式（默认 ldap_teacher）", "muted"));
+    left->addWidget(role);
     auto row = new QHBoxLayout;
     row->addWidget(label("VPN 登录", "muted"));
     row->addStretch();
@@ -348,6 +360,11 @@ public:
     user->setEnabled(false);
     password->setEnabled(false);
     gateway->setEnabled(false);
+    role->setEnabled(false);
+    QString method = role->currentText().trimmed();
+    if (method.isEmpty())
+      method = "ldap_teacher";
+    preferences.setValue("vpn_method", method);
     stopping = failed = sent = false;
     state->setText("等待授权");
     detail->setText("请在系统授权窗口中确认本次连接。");
@@ -366,7 +383,10 @@ public:
         sent = true;
         QJsonObject data{{"username", username},
                          {"password", password->text()},
-                         {"gateway", gateway->currentText()}};
+                         {"gateway", gateway->currentText()},
+                         {"method", role->currentText().trimmed().isEmpty()
+                                        ? QString("ldap_teacher")
+                                        : role->currentText().trimmed()}};
         password->clear();
         process.write(QJsonDocument(data).toJson(QJsonDocument::Compact) +
                       "\n");
@@ -395,6 +415,7 @@ public:
     user->setEnabled(true);
     password->setEnabled(true);
     gateway->setEnabled(true);
+    role->setEnabled(true);
     action->setEnabled(true);
     action->setText("登录并连接");
     state->setText(normal ? "已断开" : "未连接");

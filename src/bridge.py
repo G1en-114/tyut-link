@@ -20,10 +20,11 @@ def session(vpn):
         gateway = data["gateway"]
         if gateway not in ("vpn1.tyut.edu.cn", "vpn3.tyut.edu.cn"):
             raise ValueError
+        method = data.get("method", vpn.DEFAULT_METHOD)
         result = manager.start(gateway=gateway,
                                username=vpn.validate_username(data["username"]),
                                password=vpn.validate_password(data["password"]),
-                               method=vpn.DEFAULT_METHOD)
+                               method=vpn.validate_method(method))
         del data
         if "error" in result:
             raise RuntimeError
