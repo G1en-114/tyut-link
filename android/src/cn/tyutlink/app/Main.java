@@ -374,7 +374,7 @@ public class Main extends Base {
     card.addView(badge, dp(38), dp(38));
     LinearLayout labels = box(false);
     pad(labels, 10, 0);
-    TextView t = text(item.title.replace("查询", "").replace("课程", ""), 14, ink, true);
+    TextView t = text(item.title.replace("查询", ""), 14, ink, true);
     t.setSingleLine(true);
     TextView s = text(sub, 11, muted, false);
     s.setSingleLine(true);

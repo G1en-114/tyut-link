@@ -367,24 +367,28 @@ public class EduActivity extends Base {
     content.removeAllViews();
     scroll.scrollTo(0, 0);
 
+    android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+    tabScroll.setHorizontalScrollBarEnabled(false);
     LinearLayout tabs = box(true);
     tabs.setBackground(round(white, 14));
     pad(tabs, 4, 4);
-    String[] labels = {"成绩", "考试", "课表", "方案", "尚不及格", "曾不及格"};
+    String[] labels = {"课程成绩", "考试安排", "本学期课表", "培养方案", "尚不及格", "曾不及格"};
     for (int i = 0; i < labels.length; i++) {
       final int n = i;
       TextView t = button(labels[i], () -> renderData(n));
-      t.setTextSize(11);
-      pad(t, 2, 6);
+      t.setTextSize(13);
+      t.setSingleLine(true);
+      pad(t, 12, 7);
       if (i == tab) {
         t.setBackground(round(0xffe9efff, 11));
         t.setTextColor(blue);
       } else {
         t.setTextColor(muted);
       }
-      grow(tabs, t);
+      tabs.addView(t);
     }
-    content.addView(tabs);
+    tabScroll.addView(tabs);
+    content.addView(tabScroll);
     gap(content, 10);
     LinearLayout metaRow = box(true);
     String stamp = eduPrefs.getString("sync_time", "");

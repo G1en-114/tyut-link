@@ -208,6 +208,9 @@ public class Portal extends Base {
       @Override
       public void onPageFinished(WebView v, String address) {
         CookieManager.getInstance().flush();
+        if (isAcademic) {
+          injectMobileAdaptation(v);
+        }
       }
 
       @Override
@@ -244,6 +247,30 @@ public class Portal extends Base {
     });
 
     web.loadUrl(url.toString());
+  }
+
+  void injectMobileAdaptation(WebView v) {
+    String js = "(function(){" +
+        "try{" +
+        "var mv=document.querySelector('meta[name=viewport]');" +
+        "if(!mv){mv=document.createElement('meta');mv.name='viewport';document.head.appendChild(mv);}" +
+        "mv.content='width=device-width,initial-scale=1.0,maximum-scale=3.0,user-scalable=yes';" +
+        "if(!document.getElementById('tyutlink-mobile-css')){" +
+        "var st=document.createElement('style');st.id='tyutlink-mobile-css';" +
+        "st.textContent='body{font-family:sans-serif!important;font-size:13px!important;background:#f4f6fb!important;margin:0!important;padding:8px!important;}" +
+        ".container,.container-fluid,.wrapper,.content,.panel{width:100%!important;max-width:100%!important;padding:6px!important;box-sizing:border-box!important;}" +
+        "select,input[type=text],input[type=password],input[type=search],.form-control{min-height:36px!important;font-size:14px!important;border-radius:8px!important;max-width:100%!important;margin:3px 0!important;}" +
+        "button,.btn,input[type=submit],input[type=button]{min-height:36px!important;font-size:13px!important;border-radius:8px!important;padding:4px 12px!important;}" +
+        ".bootstrap-table .fixed-table-container{overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;}" +
+        "table{font-size:12px!important;border-collapse:collapse!important;background:#fff!important;}" +
+        "th,td{padding:6px 8px!important;white-space:nowrap!important;}" +
+        ".tyut-scroll{width:100%!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;border-radius:10px!important;background:#fff!important;margin:6px 0!important;}';" +
+        "document.head.appendChild(st);}" +
+        "document.querySelectorAll('table').forEach(function(tb){" +
+        "if(tb.parentElement&&!tb.parentElement.classList.contains('tyut-scroll')&&!tb.parentElement.classList.contains('fixed-table-body')){" +
+        "var w=document.createElement('div');w.className='tyut-scroll';tb.parentNode.insertBefore(w,tb);w.appendChild(tb);}});" +
+        "}catch(e){}})();";
+    v.evaluateJavascript(js, null);
   }
 
   String statusLine(Uri current) {

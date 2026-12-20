@@ -245,8 +245,27 @@ final class WeekGrid {
     handle.setBackground(pill(ctx, 0xffdde3ee, 3));
     LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 4));
     hlp.gravity = Gravity.CENTER_HORIZONTAL;
-    hlp.bottomMargin = dp(ctx, 16);
+    hlp.bottomMargin = dp(ctx, 12);
     sheet.addView(handle, hlp);
+
+    // Header showing slot count when multiple courses overlap
+    if (group.size() > 1) {
+      TextView countHead = new TextView(ctx);
+      countHead.setText("该时段共有 " + group.size() + " 门课程（上下滑动查看全部）");
+      countHead.setTextSize(12);
+      countHead.setTypeface(Typeface.DEFAULT_BOLD);
+      countHead.setTextColor(0xff586984);
+      LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      chlp.bottomMargin = dp(ctx, 10);
+      sheet.addView(countHead, chlp);
+    }
+
+    // Scrollable container so many overlapping courses never overflow off-screen
+    android.widget.ScrollView scroller = new android.widget.ScrollView(ctx);
+    scroller.setVerticalScrollBarEnabled(true);
+    LinearLayout list = new LinearLayout(ctx);
+    list.setOrientation(LinearLayout.VERTICAL);
 
     for (int i = 0; i < group.size(); i++) {
       Slot s = group.get(i);
@@ -257,7 +276,7 @@ final class WeekGrid {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 1));
         dlp.topMargin = dp(ctx, 14);
         dlp.bottomMargin = dp(ctx, 14);
-        sheet.addView(div, dlp);
+        list.addView(div, dlp);
       }
 
       // Colored accent bar + course title
@@ -273,19 +292,19 @@ final class WeekGrid {
 
       TextView title = new TextView(ctx);
       title.setText(s.name);
-      title.setTextSize(18);
+      title.setTextSize(17);
       title.setTypeface(Typeface.DEFAULT_BOLD);
       title.setTextColor(0xff152448);
       titleRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-      sheet.addView(titleRow);
+      list.addView(titleRow);
 
       // Pill badges row
       LinearLayout pills = new LinearLayout(ctx);
       pills.setOrientation(LinearLayout.HORIZONTAL);
       LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
           ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      plp.topMargin = dp(ctx, 10);
-      plp.bottomMargin = dp(ctx, 12);
+      plp.topMargin = dp(ctx, 8);
+      plp.bottomMargin = dp(ctx, 10);
       pills.addView(badge(ctx, s.active ? "本周上课" : "非本周",
           s.active ? (accentColor & 0xffffff) | 0x22000000 : 0xfff1f5f9,
           s.active ? accentColor : 0xff64748b));
@@ -294,12 +313,18 @@ final class WeekGrid {
       pills.addView(badge(ctx,
           "第 " + s.startPeriod + "-" + (s.startPeriod + s.span - 1) + " 节",
           0xffeaf0ff, 0xff3156d6));
-      sheet.addView(pills, plp);
+      list.addView(pills, plp);
 
-      if (!s.room.isEmpty()) sheet.addView(detailRow(ctx, "上课地点", s.room));
-      if (!s.teacher.isEmpty()) sheet.addView(detailRow(ctx, "任课教师", s.teacher));
-      if (!s.weeksLabel.isEmpty()) sheet.addView(detailRow(ctx, "教学周次", s.weeksLabel));
+      if (!s.room.isEmpty()) list.addView(detailRow(ctx, "上课地点", s.room));
+      if (!s.teacher.isEmpty()) list.addView(detailRow(ctx, "任课教师", s.teacher));
+      if (!s.weeksLabel.isEmpty()) list.addView(detailRow(ctx, "教学周次", s.weeksLabel));
     }
+
+    scroller.addView(list);
+    int maxH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels * 0.56f);
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, group.size() > 2 ? maxH : ViewGroup.LayoutParams.WRAP_CONTENT);
+    sheet.addView(scroller, slp);
 
     TextView close = new TextView(ctx);
     close.setText("关闭");
