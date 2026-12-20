@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TYUT Connect
+Comment=太原理工大学校园资源与 VPN
+Exec=tyut-connect
+Icon=network-vpn
+Categories=Network;
+Terminal=false

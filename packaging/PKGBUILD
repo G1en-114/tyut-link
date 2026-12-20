@@ -1,0 +1,20 @@
+pkgname=tyut-connect
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Unofficial TYUT campus launcher and VPN desktop client"
+arch=(x86_64)
+depends=(qt6-base python polkit openconnect vpnc)
+makedepends=(cmake ninja)
+options=(!debug)
+# Local build from the checked-out project. CMake verifies the upstream files.
+build() {
+    cmake -S "$startdir/.." -B "$startdir/../build-arch" -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$startdir/../build-arch" -j2
+}
+check() {
+    ctest --test-dir "$startdir/../build-arch" --output-on-failure
+}
+package() {
+    DESTDIR="$pkgdir" cmake --install "$startdir/../build-arch"
+}
